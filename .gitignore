@@ -1,0 +1,29 @@
+# ---- Vivado 生成物 ----
+*.jou
+*.log
+*.str
+.Xil/
+*.cache/
+*.hw/
+*.ip_user_files/
+*.runs/
+*.sim/
+*.gen/
+*.srcs/sources_1/ip/*/.*
+*.dcp
+*.bit
+*.ltx
+*.mcs
+*.prm
+
+# ---- 系统与编辑器 ----
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+
+# ---- 临时文件 ----
+*.tmp
+*.bak
+*~
