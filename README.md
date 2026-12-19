@@ -43,6 +43,11 @@ python tools/asm_mips.py mips_sc/src/test_all.S .
 .\build\temu.exe test_all
 ```
 
+### 启动图形界面（参考 QtSpim / MARS 布局）
+```powershell
+python TEMU/tools/temu_gui.py
+```
+
 ### 一键自动化验证
 ```powershell
 python TEMU/tools/run_tests.py

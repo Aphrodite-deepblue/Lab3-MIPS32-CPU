@@ -7,6 +7,9 @@ void ui_mainloop();
 
 int main(int argc, char *argv[]) {
 
+	/* Disable stdout buffering so interactive pipes (e.g. GUI) receive prompts immediately. */
+	setvbuf(stdout, NULL, _IONBF, 0);
+
 	/* Initialize the monitor. */
 	init_monitor(argc, argv);
 

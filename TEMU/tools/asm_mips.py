@@ -203,6 +203,71 @@ def assemble(src_text: str):
     return bytes(inst_bytes), bytes(data_bytes)
 
 
+REG_NAMES = [
+    "$zero", "$at", "$v0", "$v1", "$a0", "$a1", "$a2", "$a3",
+    "$t0", "$t1", "$t2", "$t3", "$t4", "$t5", "$t6", "$t7",
+    "$s0", "$s1", "$s2", "$s3", "$s4", "$s5", "$s6", "$s7",
+    "$t8", "$t9", "$k0", "$k1", "$gp", "$sp", "$fp", "$ra",
+]
+
+
+def disasm_word(word: int, pc: int) -> str:
+    if word == 0x00000000:
+        return "nop"
+    if word == 0x4A000000:
+        return "HIT_GOOD_TRAP"
+    op = (word >> 26) & 0x3F
+    rs = (word >> 21) & 0x1F
+    rt = (word >> 16) & 0x1F
+    rd = (word >> 11) & 0x1F
+    sa = (word >> 6) & 0x1F
+    func = word & 0x3F
+    imm = word & 0xFFFF
+    simm = imm - 0x10000 if (imm & 0x8000) else imm
+
+    if op == 0x00:
+        if func == 0x00:
+            return f"sll   {REG_NAMES[rd]}, {REG_NAMES[rt]}, {sa}"
+        if func == 0x06:
+            return f"srlv  {REG_NAMES[rd]}, {REG_NAMES[rt]}, {REG_NAMES[rs]}"
+        if func == 0x21:
+            return f"addu  {REG_NAMES[rd]}, {REG_NAMES[rs]}, {REG_NAMES[rt]}"
+        if func == 0x22:
+            return f"sub   {REG_NAMES[rd]}, {REG_NAMES[rs]}, {REG_NAMES[rt]}"
+        if func == 0x24:
+            return f"and   {REG_NAMES[rd]}, {REG_NAMES[rs]}, {REG_NAMES[rt]}"
+        if func == 0x25:
+            return f"or    {REG_NAMES[rd]}, {REG_NAMES[rs]}, {REG_NAMES[rt]}"
+        if func == 0x26:
+            return f"xor   {REG_NAMES[rd]}, {REG_NAMES[rs]}, {REG_NAMES[rt]}"
+    elif op == 0x01 and rt == 0x00:
+        target = (pc + 4 + (simm << 2)) & 0xFFFFFFFF
+        return f"bltz  {REG_NAMES[rs]}, 0x{target:08x}"
+    elif op == 0x04:
+        target = (pc + 4 + (simm << 2)) & 0xFFFFFFFF
+        return f"beq   {REG_NAMES[rs]}, {REG_NAMES[rt]}, 0x{target:08x}"
+    elif op == 0x05:
+        target = (pc + 4 + (simm << 2)) & 0xFFFFFFFF
+        return f"bne   {REG_NAMES[rs]}, {REG_NAMES[rt]}, 0x{target:08x}"
+    elif op == 0x09:
+        return f"addiu {REG_NAMES[rt]}, {REG_NAMES[rs]}, {simm}"
+    elif op == 0x0C:
+        return f"andi  {REG_NAMES[rt]}, {REG_NAMES[rs]}, 0x{imm:04x}"
+    elif op == 0x0D:
+        return f"ori   {REG_NAMES[rt]}, {REG_NAMES[rs]}, 0x{imm:04x}"
+    elif op == 0x0F:
+        return f"lui   {REG_NAMES[rt]}, 0x{imm:04x}"
+    elif op == 0x20:
+        return f"lb    {REG_NAMES[rt]}, {simm}({REG_NAMES[rs]})"
+    elif op == 0x23:
+        return f"lw    {REG_NAMES[rt]}, {simm}({REG_NAMES[rs]})"
+    elif op == 0x28:
+        return f"sb    {REG_NAMES[rt]}, {simm}({REG_NAMES[rs]})"
+    elif op == 0x2B:
+        return f"sw    {REG_NAMES[rt]}, {simm}({REG_NAMES[rs]})"
+    return f".word 0x{word:08x}"
+
+
 def main():
     if len(sys.argv) < 2:
         print("Usage: python asm_mips.py <input.S> [output_dir]")
