@@ -39,5 +39,11 @@ cd .. && make run
 ```powershell
 cd TEMU
 mingw32-make
-.\build\temu.exe
+python tools/asm_mips.py mips_sc/src/test_all.S .
+.\build\temu.exe test_all
+```
+
+### 一键自动化验证
+```powershell
+python TEMU/tools/run_tests.py
 ```

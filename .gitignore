@@ -36,3 +36,5 @@ TEMU/log.txt
 TEMU/golden_trace.txt
 *.exe
 *.o
+__pycache__/
+*.pyc
