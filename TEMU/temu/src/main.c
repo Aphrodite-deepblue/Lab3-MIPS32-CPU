@@ -1,3 +1,5 @@
+#include "monitor.h"
+#include "debug.h"
 
 void init_monitor(int, char *[]);
 void restart();
@@ -8,14 +10,20 @@ int main(int argc, char *argv[]) {
 	/* Initialize the monitor. */
 	init_monitor(argc, argv);
 
-	/* Test the implementation of the `CPU_state' structure. */
-	//reg_test();
-
 	/* Initialize the virtual computer system. */
 	restart();
 
 	/* Receive commands from user. */
 	ui_mainloop();
+
+	if(trace_fp != NULL) {
+		fclose(trace_fp);
+		trace_fp = NULL;
+	}
+	if(log_fp != NULL) {
+		fclose(log_fp);
+		log_fp = NULL;
+	}
 
 	return 0;
 }

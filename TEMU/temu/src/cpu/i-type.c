@@ -5,6 +5,13 @@
 extern uint32_t instr;
 extern char assembly[80];
 
+static inline void write_reg(uint32_t rd, uint32_t val) {
+	if(rd != 0) {
+		reg_w(rd) = val;
+		trace_record_reg_write(rd, val);
+	}
+}
+
 /* decode I-type instruction with unsigned immediate */
 static void decode_imm_type(uint32_t instr) {
 	op_src1->type = OP_TYPE_REG;
@@ -66,9 +73,7 @@ make_helper(bne) {
 make_helper(addiu) {
 	decode_simm_type(instr);
 	uint32_t res = op_src1->val + op_src2->val;
-	if(op_dest->reg != 0) {
-		reg_w(op_dest->reg) = res;
-	}
+	write_reg(op_dest->reg, res);
 	sprintf(assembly, "addiu %s,   %s,   %d", REG_NAME(op_dest->reg), REG_NAME(op_src1->reg), op_src2->simm);
 }
 
@@ -76,9 +81,7 @@ make_helper(addiu) {
 make_helper(andi) {
 	decode_imm_type(instr);
 	uint32_t res = op_src1->val & op_src2->val;
-	if(op_dest->reg != 0) {
-		reg_w(op_dest->reg) = res;
-	}
+	write_reg(op_dest->reg, res);
 	sprintf(assembly, "andi  %s,   %s,   0x%04x", REG_NAME(op_dest->reg), REG_NAME(op_src1->reg), op_src2->imm);
 }
 
@@ -86,9 +89,7 @@ make_helper(andi) {
 make_helper(ori) {
 	decode_imm_type(instr);
 	uint32_t res = op_src1->val | op_src2->val;
-	if(op_dest->reg != 0) {
-		reg_w(op_dest->reg) = res;
-	}
+	write_reg(op_dest->reg, res);
 	sprintf(assembly, "ori   %s,   %s,   0x%04x", REG_NAME(op_dest->reg), REG_NAME(op_src1->reg), op_src2->imm);
 }
 
@@ -96,9 +97,7 @@ make_helper(ori) {
 make_helper(lui) {
 	decode_imm_type(instr);
 	uint32_t res = op_src2->val << 16;
-	if(op_dest->reg != 0) {
-		reg_w(op_dest->reg) = res;
-	}
+	write_reg(op_dest->reg, res);
 	sprintf(assembly, "lui   %s,   0x%04x", REG_NAME(op_dest->reg), op_src2->imm);
 }
 
@@ -109,9 +108,7 @@ make_helper(lb) {
 	uint32_t paddr = vaddr_to_paddr(vaddr);
 	int8_t byte_val = (int8_t)mem_read(paddr, 1);
 	uint32_t res = (uint32_t)(int32_t)byte_val;
-	if(op_dest->reg != 0) {
-		reg_w(op_dest->reg) = res;
-	}
+	write_reg(op_dest->reg, res);
 	sprintf(assembly, "lb    %s,   %d(%s)", REG_NAME(op_dest->reg), op_src2->simm, REG_NAME(op_src1->reg));
 }
 
@@ -122,9 +119,7 @@ make_helper(lw) {
 	Assert((vaddr & 0x3) == 0, "lw address 0x%08x is not 4-byte aligned!", vaddr);
 	uint32_t paddr = vaddr_to_paddr(vaddr);
 	uint32_t res = mem_read(paddr, 4);
-	if(op_dest->reg != 0) {
-		reg_w(op_dest->reg) = res;
-	}
+	write_reg(op_dest->reg, res);
 	sprintf(assembly, "lw    %s,   %d(%s)", REG_NAME(op_dest->reg), op_src2->simm, REG_NAME(op_src1->reg));
 }
 

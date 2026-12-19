@@ -9,10 +9,16 @@ void init_wp_pool();
 void init_ddr3();
 
 FILE *log_fp = NULL;
+FILE *trace_fp = NULL;
 
 static void init_log() {
 	log_fp = fopen("log.txt", "w");
 	Assert(log_fp, "Can not open 'log.txt'");
+}
+
+static void init_trace() {
+	trace_fp = fopen("golden_trace.txt", "w");
+	Assert(trace_fp, "Can not open 'golden_trace.txt'");
 }
 
 static void welcome() {
@@ -23,9 +29,10 @@ static void welcome() {
 void init_monitor(int argc, char *argv[]) {
 	/* Perform some global initialization */
 
-	/* Open the log file. */
+	/* Open the log and golden trace files. */
 	exec_file = (argc > 1) ? argv[1] : "(default)";
 	init_log();
+	init_trace();
 
 	/* Compile the regular expressions. */
 	init_regex();

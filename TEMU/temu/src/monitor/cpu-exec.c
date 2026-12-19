@@ -11,6 +11,18 @@
 
 int temu_state = STOP;
 
+static bool trace_wen = false;
+static uint32_t trace_wnum = 0;
+static uint32_t trace_wdata = 0;
+
+void trace_record_reg_write(uint32_t reg_num, uint32_t val) {
+	if(reg_num != 0) {
+		trace_wen = true;
+		trace_wnum = reg_num;
+		trace_wdata = val;
+	}
+}
+
 void exec(uint32_t);
 
 char assembly[80];
@@ -41,7 +53,9 @@ void cpu_exec(volatile uint32_t n) {
 
 	for(; n > 0; n --) {
 
+		uint32_t vaddr_pc = cpu.pc;
 		pc = vaddr_to_paddr(cpu.pc);  // map virtual address to physical address by clearing MSB
+		trace_wen = false;
 		
 #ifdef DEBUG
 		uint32_t pc_temp = pc;
@@ -57,6 +71,12 @@ void cpu_exec(volatile uint32_t n) {
 
 		/* Enforce $zero == 0 */
 		cpu.gpr[0]._32 = 0;
+
+		/* Write Golden Trace for instructions writing a non-zero register */
+		if(trace_wen && trace_fp != NULL) {
+			fprintf(trace_fp, "%08x\t%02d\t%08x\n", vaddr_pc, trace_wnum, trace_wdata);
+			fflush(trace_fp);
+		}
 
 		cpu.pc += 4;
 
