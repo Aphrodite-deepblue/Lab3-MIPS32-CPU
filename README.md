@@ -1,43 +1,43 @@
-# Lab3 - MIPS32 CPU 设计与实现
-
-数字设计与计算机体系结构 · 实验三
+# 数字设计与计算机体系结构 · 实验三 & 实验四（MiniMIPS32_Lite）
 
 | 项目 | 内容 |
-| --- | --- |
+| :--- | :--- |
 | 姓名 | 赖弈铭 |
 | 学号 | 3022002026 |
-| 指令集 | MIPS32 |
-| 开发环境 | Xilinx Vivado 2018.3（SystemVerilog） |
-| 硬件平台 | 远程 FPGA 硬件云平台（cg_fpga_v1_4 IP） |
+| 组号 | 第 10 组 |
+| 任务级别 | Level 1（MiniMIPS32_Lite / MIPS32） |
+| 目标指令集 | 14 条必做 + 3 条随机（`sub`, `srlv`, `bltz`） |
 
-## 仓库用途
+## 仓库目录结构
 
-存放实验三的全部源码、约束、仿真与文档，便于版本管理与交付检查。
-
-## 目录结构
-
-```
+```text
 .
-├── rtl/            # 可综合的 SystemVerilog 源文件
-│   ├── alu.sv          # 32 位 ALU（沿用实验一实现）
-│   ├── regfile.sv      # 通用寄存器堆
-│   ├── ...
-│   └── cpu_top.sv      # CPU 顶层
-├── tb/             # 测试平台与测试程序
-├── constrs/        # XDC 约束
-├── sw/             # 汇编测试程序与机器码
-├── docs/           # 实验报告、波形截图、结构图
+├── TEMU/          # 实验三：32 位 MIPS 指令集仿真器（支持 Windows / Linux 双平台）
+│   ├── temu/      # TEMU C 语言核心源码
+│   ├── mips_sc/   # MIPS 汇编测试程序
+│   └── tools/     # Windows 辅助汇编与自动化测试脚本
+├── CPU/           # 实验四：MiniMIPS32_Lite 处理器内核（Vivado 工程）
+├── SoC/           # 实验四：SoC 与功能测试（Vivado 工程）
 └── README.md
 ```
 
-> 目录随实际进展补充，未创建的目录在对应阶段再加入。
+## 实验三：第 10 组支持指令清单（17 条 + 框架保留）
 
-## 设计约定
+- **14 条必做指令**：`ori`, `lui`, `addu`, `bne`, `lw`, `sw`, `andi`, `or`, `xor`, `addiu`, `beq`, `lb`, `sb`, `sll`
+- **3 条随机指令（第 10 组）**：`sub`（算术）、`srlv`（移位）、`bltz`（分支）
+- **保留指令**：`and`、`temu_trap`（`0x4a000000`）
 
-- 指令集采用 **MIPS32**，与实验一 `alu.sv` 的运算编码保持一致。
-- 时序逻辑统一使用 `always_ff @(posedge clk)`，异步复位、低有效。
-- 位宽与命名遵循指导书端口表，模块间信号统一使用 `snake_case`。
+## 编译与运行（TEMU）
 
-## 说明
+### Linux
+```bash
+cd TEMU/mips_sc && make
+cd .. && make run
+```
 
-本仓库仅存放本人实验代码与文档。
+### Windows（MinGW）
+```powershell
+cd TEMU
+mingw32-make
+.\build\temu.exe
+```

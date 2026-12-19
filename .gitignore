@@ -27,3 +27,12 @@ desktop.ini
 *.tmp
 *.bak
 *~
+
+# ---- TEMU 编译与运行产物 ----
+TEMU/build/
+TEMU/mips_sc/build/
+TEMU/*.bin
+TEMU/log.txt
+TEMU/golden_trace.txt
+*.exe
+*.o
