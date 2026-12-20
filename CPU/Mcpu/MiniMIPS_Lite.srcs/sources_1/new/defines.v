@@ -1,59 +1,61 @@
 `timescale 1ns / 1ns
 
-/*------------------- È«¾Ö²ÎÊı -------------------*/
-`define RST_ENABLE      1'b0                // ¸´Î»ĞÅºÅÓĞĞ§
-`define RST_DISABLE     1'b1                // ¸´Î»ĞÅºÅÎŞĞ§
-`define ZERO_WORD       32'h00000000        // 32Î»µÄÊıÖµ0
-`define WRITE_ENABLE    1'b1                // Ê¹ÄÜĞ´
-`define WRITE_DISABLE   1'b0                // ½ûÖ¹Ğ´
-`define READ_ENABLE     1'b1                // Ê¹ÄÜ¶Á
-`define READ_DISABLE    1'b0                // ½ûÖ¹¶Á
-`define ALUOP_BUS       7 : 0               // ÒëÂë½×¶ÎµÄÊä³öaluop_oµÄ¿í¶È
-`define SHIFT_ENABLE    1'b1                // ÒÆÎ»Ö¸ÁîÊ¹ÄÜ
-`define ALUTYPE_BUS     2 : 0               // ÒëÂë½×¶ÎµÄÊä³öalutype_oµÄ¿í¶È
-`define TRUE_V          1'b1                // Âß¼­"Õæ"
-`define FALSE_V         1'b0                // Âß¼­"¼Ù"
-`define WORD_BUS        31: 0               // 32Î»¿í
-`define DOUBLE_REG_BUS  63: 0               // Á½±¶µÄÍ¨ÓÃ¼Ä´æÆ÷µÄÊı¾İÏß¿í¶È
-`define RT_ENABLE       1'b1                // rtÑ¡ÔñÊ¹ÄÜ
-`define SIGNED_EXT      1'b1                // ·ûºÅÀ©Õ¹Ê¹ÄÜ
-`define IMM_ENABLE      1'b1                // Á¢¼´ÊıÑ¡ÔñÊ¹ÄÜ
-`define UPPER_ENABLE    1'b1                // Á¢¼´ÊıÒÆÎ»Ê¹ÄÜ
-`define MREG_ENABLE     1'b1                // Ğ´»Ø½×¶Î´æ´¢Æ÷½á¹ûÑ¡ÔñĞÅºÅ
-`define BSEL_BUS        3 : 0               // Êı¾İ´æ´¢Æ÷×Ö½ÚÑ¡ÔñĞÅºÅ¿í¶È
-`define PC_INIT         32'h80000000        // PC³õÊ¼Öµ
+/*------------------- å…¨å±€å‚æ•° -------------------*/
+`define RST_ENABLE      1'b0                // å¤ä½ä¿¡å·æœ‰æ•ˆï¼ˆä½æœ‰æ•ˆï¼‰
+`define RST_DISABLE     1'b1                // å¤ä½ä¿¡å·æ— æ•ˆ
+`define ZERO_WORD       32'h00000000        // 32ä½é›¶å€¼
+`define WRITE_ENABLE    1'b1                // å†™ä½¿èƒ½
+`define WRITE_DISABLE   1'b0                // ç¦æ­¢å†™
+`define READ_ENABLE     1'b1                // è¯»ä½¿èƒ½
+`define READ_DISABLE    1'b0                // ç¦æ­¢è¯»
+`define ALUOP_BUS       7 : 0               // å†…éƒ¨æ“ä½œç å®½åº¦
+`define ALUTYPE_BUS     2 : 0               // æ“ä½œç±»å‹å®½åº¦
+`define TRUE_V          1'b1                // é€»è¾‘çœŸ
+`define FALSE_V         1'b0                // é€»è¾‘å‡
+`define WORD_BUS        31: 0               // 32ä½å­—å®½
+`define DOUBLE_REG_BUS  63: 0               // 64ä½å®½
+`define BSEL_BUS        3 : 0               // å­—èŠ‚é€‰æ‹©ä¿¡å·å®½åº¦
+`define PC_INIT         32'h80000000        // å¤ä½ååˆå§‹PCå€¼
 
-/*------------------- Ö¸Áî×Ö²ÎÊı -------------------*/
-`define INST_ADDR_BUS   31: 0               // Ö¸ÁîµÄµØÖ·¿í¶È
-`define INST_BUS        31: 0               // Ö¸ÁîµÄÊı¾İ¿í¶È
+/*------------------- æŒ‡ä»¤å­—å‚æ•° -------------------*/
+`define INST_ADDR_BUS   31: 0               // æŒ‡ä»¤åœ°å€å®½åº¦
+`define INST_BUS        31: 0               // æŒ‡ä»¤å­—å®½åº¦
 
-// ²Ù×÷ÀàĞÍalutype
+// æ“ä½œç±»å‹ alutype
 `define NOP             3'b000
 `define ARITH           3'b001
 `define LOGIC           3'b010
 `define MOVE            3'b011
 `define SHIFT           3'b100
+`define BRANCH          3'b101
 
-// ÄÚ²¿²Ù×÷Âëaluop
+// å†…éƒ¨æ“ä½œç  aluopï¼ˆè¦†ç›–ç¬¬10ç»„å…¨éƒ¨17æ¡æŒ‡ä»¤ + æ¡†æ¶ä¿ç•™andï¼‰
+`define MINIMIPS32_NOP             8'h00
 `define MINIMIPS32_LUI             8'h05
-`define MINIMIPS32_MFHI            8'h0C
-`define MINIMIPS32_MFLO            8'h0D
 `define MINIMIPS32_SLL             8'h11
-`define MINIMIPS32_MULT            8'h14
-`define MINIMIPS32_ADD             8'h18
+`define MINIMIPS32_SRLV            8'h12
+`define MINIMIPS32_ADDU            8'h18
 `define MINIMIPS32_ADDIU           8'h19
-`define MINIMIPS32_SUBU            8'h1B
+`define MINIMIPS32_SUB             8'h1A
 `define MINIMIPS32_AND             8'h1C
 `define MINIMIPS32_ORI             8'h1D
-`define MINIMIPS32_SLT             8'h26
-`define MINIMIPS32_SLTIU           8'h27
+`define MINIMIPS32_ANDI            8'h1E
+`define MINIMIPS32_OR              8'h1F
+`define MINIMIPS32_XOR             8'h20
+`define MINIMIPS32_BEQ             8'h30
+`define MINIMIPS32_BNE             8'h31
+`define MINIMIPS32_BLTZ            8'h32
 `define MINIMIPS32_LB              8'h90
 `define MINIMIPS32_LW              8'h92
 `define MINIMIPS32_SB              8'h98
 `define MINIMIPS32_SW              8'h9A
 
-/*------------------- Í¨ÓÃ¼Ä´æÆ÷¶Ñ²ÎÊı -------------------*/
-`define REG_BUS         31: 0               // ¼Ä´æÆ÷Êı¾İ¿í¶È
-`define REG_ADDR_BUS    4 : 0               // ¼Ä´æÆ÷µÄµØÖ·¿í¶È
-`define REG_NUM         32                  // ¼Ä´æÆ÷ÊıÁ¿32¸ö
-`define REG_NOP         5'b00000            // ÁãºÅ¼Ä´æÆ÷
+/*------------------- é€šç”¨å¯„å­˜å™¨å †å‚æ•° -------------------*/
+`define REG_BUS         31: 0               // å¯„å­˜å™¨æ•°æ®å®½åº¦
+`define REG_ADDR_BUS    4 : 0               // å¯„å­˜å™¨åœ°å€å®½åº¦
+`define REG_NUM         32                  // 32ä¸ªé€šç”¨å¯„å­˜å™¨
+`define REG_NOP         5'b00000            // é›¶å·å¯„å­˜å™¨ $zero
+
+/*------------------- åŠ¨æ€åˆ†æ”¯é¢„æµ‹å‚æ•° -------------------*/
+`define BP_IDX_BITS     6                   // 64é¡¹ BHT + BTB
+`define BP_ENTRIES      64
