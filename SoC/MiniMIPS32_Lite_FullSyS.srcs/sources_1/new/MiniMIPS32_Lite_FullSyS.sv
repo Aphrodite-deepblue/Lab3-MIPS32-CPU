@@ -1,120 +1,284 @@
+`include "defines.v"
+
 module MiniMIPS32_Lite_FullSyS(
-    input clk,  // 50Mhz
-    input locked,
-    
-    input                   rxd,                // ´®¿Ú½ÓÊÕ¶Ë
-    output logic            txd,                // ´®¿Ú·¢ËÍ¶Ë
-    
-    input [31:0]            sw_1,           // µÚÒ»×é²¦Âë¿ª¹Ø
-    input [31:0]            sw_2,           // µÚ¶ş×é²¦Âë¿ª¹Ø
-    output logic [31:0]     led,            // ledµÆ
-    output logic [3:0]             seg_cs,        // 7¶ÎÊıÂë¹ÜÑ¡ÔñĞÅºÅ
-    output logic [7:0]             seg_data,      // 7¶ÎÊıÂë¹ÜÊı¾İ
-    input [7:0]             btn            // °´Å¥
-    );
-    
+    input  wire        clk,       // 50MHz
+    input  wire        locked,
+
+    input  wire        rxd,       // ä¸²å£æ¥æ”¶ç«¯
+    output logic       txd,       // ä¸²å£å‘é€ç«¯
+
+    input  wire [31:0] sw_1,      // ç¬¬ä¸€ç»„æ‹¨ç å¼€å…³
+    input  wire [31:0] sw_2,      // ç¬¬äºŒç»„æ‹¨ç å¼€å…³
+    output logic [31:0] led,      // 32ä½ LED ç¯
+    output logic [3:0]  seg_cs,   // 7æ®µæ•°ç ç®¡ä½é€‰ä¿¡å·
+    output logic [7:0]  seg_data, // 7æ®µæ•°ç ç®¡æ®µé€‰æ•°æ®
+    input  wire [7:0]  btn        // 8ä½æŒ‰é”®è¾“å…¥
+);
+
+    /*-------------------- å¤ä½åŒæ­¥ï¼ˆä½æœ‰æ•ˆï¼‰ --------------------*/
     logic rst_n;
-    
-    // ½«lockedĞÅºÅ×ªÎªºó¼¶µçÂ·µÄ¸´Î»ĞÅºÅrst_n
     always_ff @(posedge clk or negedge locked) begin
-        if(~locked) rst_n = 1'b0; 
-        else        rst_n = 1'b1;
+        if (~locked) rst_n <= 1'b0;
+        else         rst_n <= 1'b1;
     end
-    
-    // Éú³ÉÊıÂë¹ÜÑ¡ÔñĞÅºÅºÍÊı¾İ
-    logic [3:0] seg_wdata[0:8];
-    x7seg seg_cs_data_gen0 (
-        .clk(clk),
-        .seg_wdata(seg_wdata),
-        .seg_cs(seg_cs),
-        .seg_data(seg_data)
-    );
-    
-    // ÈçÏÂ´úÂë½öÎªµÚÒ»×é²¦Âë¿ª¹Ø¿ØÖÆ led µÆÑİÊ¾Ê¾Àı£¬Çë¸ù¾İÉè¼ÆÒªÇó×ÔĞĞĞŞ¸Ä
-    logic [31:0] sw_1_ff;
+
+    /*-------------------- å¤–è®¾è¾“å…¥ä¸¤çº§åŒæ­¥é˜²äºšç¨³æ€ --------------------*/
+    logic [31:0] sw_1_s1, sw_1_s2;
+    logic [31:0] sw_2_s1, sw_2_s2;
+    logic [ 7:0] btn_s1,  btn_s2;
+
     always_ff @(posedge clk or negedge rst_n) begin
-        if(~rst_n) sw_1_ff <= 0;
-        else sw_1_ff <= sw_1;
+        if (~rst_n) begin
+            sw_1_s1 <= 32'h0; sw_1_s2 <= 32'h0;
+            sw_2_s1 <= 32'h0; sw_2_s2 <= 32'h0;
+            btn_s1  <=  8'h0; btn_s2  <=  8'h0;
+        end else begin
+            sw_1_s1 <= sw_1;  sw_1_s2 <= sw_1_s1;
+            sw_2_s1 <= sw_2;  sw_2_s2 <= sw_2_s1;
+            btn_s1  <= btn;   btn_s2  <= btn_s1;
+        end
     end
-    assign led = sw_1_ff;
-    
-    // ÈçÏÂ´úÂë½öÎªÖ±Á¬´®¿Ú½ÓÊÕ·¢ËÍÑİÊ¾Ê¾Àı£¨¼´´ÓÖ±Á¬´®¿ÚÊÕµ½µÄÊı¾İÔÙ·¢ËÍ»Ø´®¿Ú£©£¬Çë¸ù¾İÉè¼ÆÒªÇó×ÔĞĞĞŞ¸Ä
+
+    /*-------------------- CPU æ ¸å¿ƒäº’è”ä¿¡å· --------------------*/
+    logic [31:0] iaddr;
+    logic [31:0] inst;
+    logic        dce;
+    logic        dwe;
+    logic        dbyte;
+    logic [31:0] daddr;
+    logic [31:0] din;
+    logic [31:0] dout;
+
+    logic [31:0] perf_cycles;
+    logic [31:0] perf_branch_total;
+    logic [31:0] perf_branch_hit;
+    logic [31:0] perf_branch_miss;
+
+    /*-------------------- ç¬¬ä¸€çº§æ€»çº¿åœ°å€è¯‘ç ï¼ˆçº¯ç»„åˆé€»è¾‘ï¼‰ --------------------*/
+    // 0x8000_0000 ~ 0x8000_FFFF : inst_romï¼ˆ64KBï¼ŒMEM è®¿å­˜ä¼˜å…ˆäº IF å–æŒ‡ï¼‰
+    // 0x8001_0000 ~ 0x8001_FFFF : data_ramï¼ˆ64KBï¼‰
+    // 0xBFD0_xxxx               : MMIO å¤–è®¾ç©ºé—´
+    wire sel_irom = dce && (~dwe) && (daddr[31:16] == 16'h8000);
+    wire sel_dram = dce && (daddr[31:16] == 16'h8001);
+    wire sel_mmio = dce && (daddr[31:16] == 16'hBFD0);
+
+    // inst_rom è®¿é—®ç«¯å£ä»²è£ï¼šMEM ä¼˜å…ˆï¼Œå‘ç”Ÿå†²çªæ—¶æš‚åœ IF 1 æ‹
+    wire [13:0] irom_addr = sel_irom ? daddr[15:2] : iaddr[15:2];
+    logic [31:0] irom_spo;
+    assign inst = irom_spo;
+
+    // data_ram å­—èŠ‚åºé€‚é…ä¸ sb å•å‘¨æœŸè¯»-æ”¹-å†™
+    logic [31:0] dram_spo;
+    wire  [31:0] dram_word_le = {dram_spo[7:0], dram_spo[15:8], dram_spo[23:16], dram_spo[31:24]};
+
+    logic [31:0] dram_sb_word_le;
+    always_comb begin
+        dram_sb_word_le = dram_word_le;
+        case (daddr[1:0])
+            2'b00: dram_sb_word_le[7:0]   = din[7:0];
+            2'b01: dram_sb_word_le[15:8]  = din[7:0];
+            2'b10: dram_sb_word_le[23:16] = din[7:0];
+            2'b11: dram_sb_word_le[31:24] = din[7:0];
+        endcase
+    end
+
+    wire [31:0] dram_w_le = dbyte ? dram_sb_word_le : din;
+    wire [31:0] dram_din  = {dram_w_le[7:0], dram_w_le[15:8], dram_w_le[23:16], dram_w_le[31:24]};
+    wire        dram_we   = sel_dram && dwe;
+
+    /*-------------------- ç¬¬äºŒçº§å¤–è®¾ I/O è¯‘ç ä¸æ§åˆ¶å™¨ --------------------*/
+    // UART å›ºå®šåœ°å€ï¼š0xBFD0_03F8 (Data), 0xBFD0_03FC (Status)
+    wire sel_uart_data   = sel_mmio && (daddr[15:0] == 16'h03F8);
+    wire sel_uart_status = sel_mmio && (daddr[15:0] == 16'h03FC);
+    wire uart_data_re    = sel_uart_data && (~dwe);
+    wire uart_data_we    = sel_uart_data && dwe;
+
+    // è‡ªå®šä¹‰å¤–è®¾ä¸åˆ†æ”¯é¢„æµ‹æ€§èƒ½è®¡æ•°å™¨åœ°å€ï¼ˆ0xBFD0_04xxï¼‰
+    wire sel_led         = sel_mmio && (daddr[15:2] == 14'h0100); // 0xBFD0_0400
+    wire sel_seg_lo      = sel_mmio && (daddr[15:2] == 14'h0101); // 0xBFD0_0404
+    wire sel_seg_hi      = sel_mmio && (daddr[15:2] == 14'h0102); // 0xBFD0_0408
+    wire sel_sw1         = sel_mmio && (daddr[15:2] == 14'h0104); // 0xBFD0_0410
+    wire sel_sw2         = sel_mmio && (daddr[15:2] == 14'h0105); // 0xBFD0_0414
+    wire sel_btn         = sel_mmio && (daddr[15:2] == 14'h0106); // 0xBFD0_0418
+    wire sel_perf_cyc    = sel_mmio && (daddr[15:2] == 14'h0108); // 0xBFD0_0420
+    wire sel_perf_br     = sel_mmio && (daddr[15:2] == 14'h0109); // 0xBFD0_0424
+    wire sel_perf_hit    = sel_mmio && (daddr[15:2] == 14'h010A); // 0xBFD0_0428
+    wire sel_perf_miss   = sel_mmio && (daddr[15:2] == 14'h010B); // 0xBFD0_042C
+
+    // UART æ”¶å‘æ¨¡å—ï¼ˆ50MHz, 9600bps, 8N1/8N2ï¼‰
     logic [7:0] ext_uart_rx;
-    logic [7:0] ext_uart_buffer, ext_uart_tx;
-    logic ext_uart_ready, ext_uart_clear, ext_uart_busy;
-    logic ext_uart_start, ext_uart_avai;
+    logic       ext_uart_ready;
+    logic       ext_uart_clear;
+    logic       ext_uart_busy;
 
-    async_receiver #(.ClkFrequency(50000000),.Baud(9600)) //½ÓÊÕÄ£¿é£¬9600ÎŞ¼ìÑéÎ»
-    ext_uart_r(
-        .clk(clk),                       //Íâ²¿Ê±ÖÓĞÅºÅ
-        .RxD(rxd),                           //Íâ²¿´®ĞĞĞÅºÅÊäÈë
-        .RxD_data_ready(ext_uart_ready),  //Êı¾İ½ÓÊÕµ½±êÖ¾
-        .RxD_clear(ext_uart_clear),       //Çå³ı½ÓÊÕ±êÖ¾
-        .RxD_data(ext_uart_rx)             //½ÓÊÕµ½µÄÒ»×Ö½ÚÊı¾İ
+    logic [7:0] uart_rx_buf;
+    logic       uart_rx_avai;
+    logic [7:0] uart_tx_data;
+    logic       uart_tx_start;
+
+    async_receiver #(.ClkFrequency(50000000), .Baud(9600)) ext_uart_r (
+        .clk            (clk),
+        .RxD            (rxd),
+        .RxD_data_ready (ext_uart_ready),
+        .RxD_clear      (ext_uart_clear),
+        .RxD_data       (ext_uart_rx)
     );
+    assign ext_uart_clear = ext_uart_ready;
 
-    assign ext_uart_clear = ext_uart_ready; //ÊÕµ½Êı¾İµÄÍ¬Ê±£¬Çå³ı±êÖ¾£¬ÒòÎªÊı¾İÒÑÈ¡µ½ext_uart_bufferÖĞ
-    always @(posedge clk ) begin //½ÓÊÕµ½»º³åÇøext_uart_buffer
-        if(ext_uart_ready)begin
-            ext_uart_buffer <= ext_uart_rx;
-            ext_uart_avai <= 1;
-        end else if(!ext_uart_busy && ext_uart_avai)begin 
-            ext_uart_avai <= 0;
+    always_ff @(posedge clk or negedge rst_n) begin
+        if (~rst_n) begin
+            uart_rx_buf  <= 8'h00;
+            uart_rx_avai <= 1'b0;
+        end else if (ext_uart_ready) begin
+            uart_rx_buf  <= ext_uart_rx;
+            uart_rx_avai <= 1'b1;
+        end else if (uart_data_re) begin
+            uart_rx_avai <= 1'b0;
         end
     end
-    always @(posedge clk) begin //½«»º³åÇøext_uart_buffer·¢ËÍ³öÈ¥
-        if(!ext_uart_busy && ext_uart_avai)begin 
-            ext_uart_tx <= ext_uart_buffer;
-            ext_uart_start <= 1;
-        end else begin 
-            ext_uart_start <= 0;
+
+    always_ff @(posedge clk or negedge rst_n) begin
+        if (~rst_n) begin
+            uart_tx_data  <= 8'h00;
+            uart_tx_start <= 1'b0;
+        end else if (uart_data_we && (~ext_uart_busy) && (~uart_tx_start)) begin
+            uart_tx_data  <= din[7:0];
+            uart_tx_start <= 1'b1;
+        end else begin
+            uart_tx_start <= 1'b0;
         end
     end
 
-    async_transmitter #(.ClkFrequency(50000000),.Baud(9600)) //·¢ËÍÄ£¿é£¬9600ÎŞ¼ìÑéÎ»
-    ext_uart_t(
-        .clk(clk),                  //Íâ²¿Ê±ÖÓĞÅºÅ
-        .TxD(txd),                      //´®ĞĞĞÅºÅÊä³ö
-        .TxD_busy(ext_uart_busy),       //·¢ËÍÆ÷Ã¦×´Ì¬Ö¸Ê¾
-        .TxD_start(ext_uart_start),    //¿ªÊ¼·¢ËÍĞÅºÅ
-        .TxD_data(ext_uart_tx)        //´ı·¢ËÍµÄÊı¾İ
+    async_transmitter #(.ClkFrequency(50000000), .Baud(9600)) ext_uart_t (
+        .clk       (clk),
+        .TxD       (txd),
+        .TxD_busy  (ext_uart_busy),
+        .TxD_start (uart_tx_start),
+        .TxD_data  (uart_tx_data)
     );
-    
-    // ÈçÏÂ´úÂë½öÎª7¶ÎÊıÂë¹Ü(0-1)ÏÔÊ¾»º³åÇøÊı¾İÑİÊ¾Ê¾Àı£¬Çë¸ù¾İÉè¼ÆÒªÇó×ÔĞĞĞŞ¸Ä
-    assign seg_wdata[0] = ext_uart_buffer[3:0];
-    assign seg_wdata[1] = ext_uart_buffer[7:4];
-    
-    // ÈçÏÂ´úÂë½öÎªµÚ¶ş×é²¦Âë¿ª¹Ø(1-20)¿ØÖÆ7¶ÎÊıÂë¹Ü(2-6)ÑİÊ¾Ê¾Àı£¬Çë¸ù¾İÉè¼ÆÒªÇó×ÔĞĞĞŞ¸Ä
-    logic [31:0] sw_2_ff;
+
+    wire        uart_tx_idle = (~ext_uart_busy) && (~uart_tx_start);
+    wire [31:0] uart_status  = {30'b0, uart_rx_avai, uart_tx_idle};
+
+    // LED ä¸ 9 ä½ 7 æ®µæ•°ç ç®¡ MMIO å¯„å­˜å™¨
+    logic [31:0] led_reg;
+    logic [31:0] seg_lo_reg;
+    logic [ 3:0] seg_hi_reg;
+
     always_ff @(posedge clk or negedge rst_n) begin
-        if(~rst_n) sw_2_ff <= 0;
-        else sw_2_ff <= sw_2;
+        if (~rst_n) begin
+            led_reg    <= 32'h0000_0000;
+            seg_lo_reg <= 32'h0000_0000;
+            seg_hi_reg <=  4'h0;
+        end else begin
+            if (sel_led && dwe) begin
+                if (dbyte) begin
+                    case (daddr[1:0])
+                        2'b00: led_reg[7:0]   <= din[7:0];
+                        2'b01: led_reg[15:8]  <= din[7:0];
+                        2'b10: led_reg[23:16] <= din[7:0];
+                        2'b11: led_reg[31:24] <= din[7:0];
+                    endcase
+                end else begin
+                    led_reg <= din;
+                end
+            end
+
+            if (sel_seg_lo && dwe) begin
+                if (dbyte) begin
+                    case (daddr[1:0])
+                        2'b00: seg_lo_reg[7:0]   <= din[7:0];
+                        2'b01: seg_lo_reg[15:8]  <= din[7:0];
+                        2'b10: seg_lo_reg[23:16] <= din[7:0];
+                        2'b11: seg_lo_reg[31:24] <= din[7:0];
+                    endcase
+                end else begin
+                    seg_lo_reg <= din;
+                end
+            end
+
+            if (sel_seg_hi && dwe) begin
+                seg_hi_reg <= din[3:0];
+            end
+        end
     end
-    assign seg_wdata[2] = sw_2_ff[3:0];
-    assign seg_wdata[3] = sw_2_ff[7:4];
-    assign seg_wdata[4] = sw_2_ff[11:8];
-    assign seg_wdata[5] = sw_2_ff[15:12];
-    assign seg_wdata[6] = sw_2_ff[19:16];
-    
-    // ÈçÏÂ´úÂë½öÎª8¸ö°´Å¥¿ØÖÆ7¶ÎÊıÂë¹Ü(7-8)ÑİÊ¾Ê¾Àı£¬Çë¸ù¾İÉè¼ÆÒªÇó×ÔĞĞĞŞ¸Ä
-    logic [7:0] btn_ff;
-    always_ff @(posedge clk or negedge rst_n) begin
-        if(~rst_n) btn_ff <= 0;
-        else btn_ff <= btn;
+
+    assign led = led_reg;
+
+    // 7 æ®µæ•°ç ç®¡æ‰«æé©±åŠ¨
+    logic [3:0] seg_wdata[0:8];
+    assign seg_wdata[0] = seg_lo_reg[ 3: 0];
+    assign seg_wdata[1] = seg_lo_reg[ 7: 4];
+    assign seg_wdata[2] = seg_lo_reg[11: 8];
+    assign seg_wdata[3] = seg_lo_reg[15:12];
+    assign seg_wdata[4] = seg_lo_reg[19:16];
+    assign seg_wdata[5] = seg_lo_reg[23:20];
+    assign seg_wdata[6] = seg_lo_reg[27:24];
+    assign seg_wdata[7] = seg_lo_reg[31:28];
+    assign seg_wdata[8] = seg_hi_reg[ 3: 0];
+
+    x7seg seg_cs_data_gen0 (
+        .clk       (clk),
+        .seg_wdata (seg_wdata),
+        .seg_cs    (seg_cs),
+        .seg_data  (seg_data)
+    );
+
+    /*-------------------- æ€»çº¿è¯»æ•°æ®å¤šè·¯æ±‡èš --------------------*/
+    logic [31:0] mmio_dout;
+    always_comb begin
+        if      (sel_uart_data)   mmio_dout = {24'b0, uart_rx_buf};
+        else if (sel_uart_status) mmio_dout = uart_status;
+        else if (sel_led)         mmio_dout = led_reg;
+        else if (sel_seg_lo)      mmio_dout = seg_lo_reg;
+        else if (sel_seg_hi)      mmio_dout = {28'b0, seg_hi_reg};
+        else if (sel_sw1)         mmio_dout = sw_1_s2;
+        else if (sel_sw2)         mmio_dout = sw_2_s2;
+        else if (sel_btn)         mmio_dout = {24'b0, btn_s2};
+        else if (sel_perf_cyc)    mmio_dout = perf_cycles;
+        else if (sel_perf_br)     mmio_dout = perf_branch_total;
+        else if (sel_perf_hit)    mmio_dout = perf_branch_hit;
+        else if (sel_perf_miss)   mmio_dout = perf_branch_miss;
+        else                      mmio_dout = 32'h0000_0000;
     end
-    assign seg_wdata[7] = btn_ff[3:0];
-    assign seg_wdata[8] = btn_ff[7:4];
-    
-    
-    
-    /* --------------TODO----------------
-     * ÊµÀı»¯ CPU ºË
-     * Ê±ÖÓĞÅºÅÎª clk
-     * ¸´Î»ĞÅºÅÎª rst_n£¬µÍµçÆ½ÓĞĞ§
-     * ---------------------------------- */
-     
-     /* --------------TODO---------------
-      * ÊµÀı»¯ÒÑÉú³ÉµÄ data_ram ºÍ inst_rom
-      * --------------------------------- */
-      
+
+    wire [31:0] irom_word_swapped = {irom_spo[7:0], irom_spo[15:8], irom_spo[23:16], irom_spo[31:24]};
+    assign dout = sel_irom ? (dbyte ? irom_spo : irom_word_swapped) :
+                  sel_dram ? dram_word_le :
+                  sel_mmio ? mmio_dout    :
+                             32'h0000_0000;
+
+    /*-------------------- å®ä¾‹åŒ–äº”çº§æµæ°´çº¿ CPU æ ¸ --------------------*/
+    MiniMIPS32_Lite MiniMIPS32_Lite0 (
+        .cpu_clk_50M       (clk),
+        .cpu_rst_n         (rst_n),
+        .iaddr             (iaddr),
+        .inst              (inst),
+        .dce               (dce),
+        .dwe               (dwe),
+        .dbyte             (dbyte),
+        .daddr             (daddr),
+        .din               (din),
+        .dout              (dout),
+        .if_struct_stall   (sel_irom),
+        .perf_cycles       (perf_cycles),
+        .perf_branch_total (perf_branch_total),
+        .perf_branch_hit   (perf_branch_hit),
+        .perf_branch_miss  (perf_branch_miss)
+    );
+
+    /*-------------------- å®ä¾‹åŒ–æŒ‡ä»¤ä¸æ•°æ®å­˜å‚¨å™¨ IP --------------------*/
+    inst_rom inst_rom0 (
+        .a   (irom_addr),
+        .spo (irom_spo)
+    );
+
+    data_ram data_ram0 (
+        .a   (daddr[15:2]),
+        .d   (dram_din),
+        .clk (clk),
+        .we  (dram_we),
+        .spo (dram_spo)
+    );
+
 endmodule
