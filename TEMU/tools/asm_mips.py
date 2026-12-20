@@ -104,6 +104,15 @@ def assemble(src_text: str):
                     val = parse_int(item) & 0xFF
                     data_bytes += struct.pack("<B", val)
                     data_pc += 1
+            elif mnem == ".asciz":
+                s_val = bytes(args.strip().strip('"'), "utf-8").decode("unicode_escape").encode("latin1") + b"\x00"
+                data_bytes += s_val
+                data_pc += len(s_val)
+            elif mnem == ".p2align":
+                align = 1 << parse_int(args)
+                pad = (align - (len(data_bytes) % align)) % align
+                data_bytes += b"\x00" * pad
+                data_pc += pad
             else:
                 raise ValueError(f"Unsupported .data directive: {line}")
             continue
@@ -114,6 +123,23 @@ def assemble(src_text: str):
             text_pc += 4
         elif mnem == "nop":
             text_items.append((text_pc, "sll", "$zero, $zero, 0"))
+            text_pc += 4
+        elif mnem == "b":
+            text_items.append((text_pc, "beq", f"$zero, $zero, {args}"))
+            text_pc += 4
+        elif mnem == "beqz":
+            ops = [x.strip() for x in args.split(",")]
+            text_items.append((text_pc, "beq", f"{ops[0]}, $zero, {ops[1]}"))
+            text_pc += 4
+        elif mnem == "bnez":
+            ops = [x.strip() for x in args.split(",")]
+            text_items.append((text_pc, "bne", f"{ops[0]}, $zero, {ops[1]}"))
+            text_pc += 4
+        elif mnem == "la":
+            ops = [x.strip() for x in args.split(",")]
+            text_items.append((text_pc, "la_hi", f"{ops[0]}, {ops[1]}"))
+            text_pc += 4
+            text_items.append((text_pc, "la_lo", f"{ops[0]}, {ops[1]}"))
             text_pc += 4
         elif mnem == "li":
             ops = [x.strip() for x in args.split(",")]
@@ -140,6 +166,14 @@ def assemble(src_text: str):
         ops = [x.strip() for x in args.split(",")] if args else []
         if mnem == ".word":
             word = parse_int(ops[0]) & 0xFFFFFFFF
+        elif mnem == "la_hi":
+            rt = parse_reg(ops[0])
+            addr = labels[ops[1]]
+            word = enc_i(0x0F, 0, rt, (addr >> 16) & 0xFFFF)
+        elif mnem == "la_lo":
+            rt = parse_reg(ops[0])
+            addr = labels[ops[1]]
+            word = enc_i(0x0D, rt, rt, addr & 0xFFFF)
         elif mnem == "sll":
             rd, rt, sa = parse_reg(ops[0]), parse_reg(ops[1]), parse_int(ops[2])
             word = enc_r(0, rt, rd, sa, 0x00)
@@ -268,15 +302,35 @@ def disasm_word(word: int, pc: int) -> str:
     return f".word 0x{word:08x}"
 
 
+def bin_to_coe(raw: bytes) -> str:
+    padded = raw + b"\x00" * ((4 - (len(raw) % 4)) % 4)
+    if not padded:
+        padded = b"\x00\x00\x00\x00"
+    lines = [
+        "memory_initialization_radix = 16;",
+        "memory_initialization_vector =",
+    ]
+    for i in range(0, len(padded), 4):
+        b0, b1, b2, b3 = padded[i:i + 4]
+        lines.append(f"{b0:02x}{b1:02x}{b2:02x}{b3:02x}")
+    return "\n".join(lines) + ";\n"
+
+
 def main():
-    if len(sys.argv) < 2:
-        print("Usage: python asm_mips.py <input.S> [output_dir]")
+    args = [a for a in sys.argv[1:] if a != "--coe"]
+    emit_coe = "--coe" in sys.argv[1:]
+    if len(args) < 1:
+        print("Usage: python asm_mips.py <input.S> [output_dir] [--coe]")
         sys.exit(1)
-    src_path = Path(sys.argv[1])
-    out_dir = Path(sys.argv[2]) if len(sys.argv) > 2 else Path(".")
+    src_path = Path(args[0])
+    out_dir = Path(args[1]) if len(args) > 1 else Path(".")
+    out_dir.mkdir(parents=True, exist_ok=True)
     inst_bin, data_bin = assemble(src_path.read_text(encoding="utf-8"))
     (out_dir / "inst.bin").write_bytes(inst_bin)
     (out_dir / "data.bin").write_bytes(data_bin)
+    if emit_coe:
+        (out_dir / "inst_rom.coe").write_text(bin_to_coe(inst_bin), encoding="utf-8")
+        (out_dir / "data_ram.coe").write_text(bin_to_coe(data_bin), encoding="utf-8")
     print(f"Assembled {src_path.name}: inst.bin ({len(inst_bin)} B), data.bin ({len(data_bin)} B)")
 
 
