@@ -54,13 +54,13 @@ module MiniMIPS32_Lite_FullSyS(
     logic [31:0] perf_branch_hit;
     logic [31:0] perf_branch_miss;
 
-    /*-------------------- 第一级总线地址译码（纯组合逻辑） --------------------*/
+    /*-------------------- 第一级总线地址译码（纯组合逻辑，精简译码级数以优化50MHz时序） --------------------*/
     // 0x8000_0000 ~ 0x8000_FFFF : inst_rom（64KB，MEM 访存优先于 IF 取指）
     // 0x8001_0000 ~ 0x8001_FFFF : data_ram（64KB）
     // 0xBFD0_xxxx               : MMIO 外设空间
-    wire sel_irom = dce && (~dwe) && (daddr[31:16] == 16'h8000);
-    wire sel_dram = dce && (daddr[31:16] == 16'h8001);
-    wire sel_mmio = dce && (daddr[31:16] == 16'hBFD0);
+    wire sel_irom = dce && (~dwe) && (daddr[31:28] == 4'h8) && (~daddr[16]);
+    wire sel_dram = dce && (daddr[31:28] == 4'h8) && daddr[16];
+    wire sel_mmio = dce && (daddr[31:28] == 4'hB);
 
     // inst_rom 访问端口仲裁：MEM 优先，发生冲突时暂停 IF 1 拍
     wire [13:0] irom_addr = sel_irom ? daddr[15:2] : iaddr[15:2];
